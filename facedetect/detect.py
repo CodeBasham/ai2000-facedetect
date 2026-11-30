@@ -33,7 +33,10 @@ def load_detector(weights_path=WEIGHTS):
 
     Hint: `ultralytics.YOLO` takes a path.
     """
-    raise NotImplementedError("L1: load_detector")
+# YOLO detector library
+    from ultralytics import YOLO
+# load the weights from the file
+    return YOLO(str(weights_path))
 
 
 def detect_objects(model, image_path, conf=0.25):
@@ -50,7 +53,26 @@ def detect_objects(model, image_path, conf=0.25):
     Hint: the results object exposes boxes with `.cls`, `.conf` and `.xyxy`,
     and the model carries a mapping from class index to name.
     """
-    raise NotImplementedError("L1: detect_objects")
+# run the detector on the image
+    result = model.predict(str(image_path), conf=conf, verbose=False)[0]
+# class number to name
+    names = result.names
+# list of detections
+    out = []
+# the boxes it found
+    boxes = result.boxes
+# nothing found, empty list
+    if boxes is None:
+        return out
+# one detection at a time
+    for cls, score, xyxy in zip(boxes.cls.tolist(), boxes.conf.tolist(), boxes.xyxy.tolist()):
+# skip weak ones
+        if score < conf:
+            continue
+# label, score, box corners
+        out.append({"label": str(names[int(cls)]), "score": float(score),
+                    "box": tuple(float(v) for v in xyxy)})
+    return out
 
 
 def write_detections_csv(rows, out_path):
@@ -62,4 +84,13 @@ def write_detections_csv(rows, out_path):
     coordinates are written as plain numbers; the grader reads this file back
     with `csv.DictReader` and converts, so don't format them for display.
     """
-    raise NotImplementedError("L1: write_detections_csv")
+# csv columns in order
+    fields = ["filename", "label", "score", "x1", "y1", "x2", "y2"]
+# write the csv
+    with open(out_path, "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
+# header row
+        w.writeheader()
+# one line per detection
+        for r in rows:
+            w.writerow({k: r[k] for k in fields})

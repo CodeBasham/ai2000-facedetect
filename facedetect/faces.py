@@ -28,7 +28,15 @@ def load_face_detector(model_path=FACE_MODEL):
     a `BaseOptions` that takes the model path. Close it when you are done with
     it, or use it as a context manager.
     """
-    raise NotImplementedError("L3: load_face_detector")
+# mediapipe face detector
+    import mediapipe as mp
+    from mediapipe.tasks import python as mp_python
+    from mediapipe.tasks.python import vision
+# point it at the model file
+    options = vision.FaceDetectorOptions(
+        base_options=mp_python.BaseOptions(model_asset_path=str(model_path)))
+# build the detector
+    return vision.FaceDetector.create_from_options(options)
 
 
 def detect_faces(detector, image_path):
@@ -41,7 +49,20 @@ def detect_faces(detector, image_path):
     The rest of this package expects corners. Convert here, once, rather than
     in every caller.
     """
-    raise NotImplementedError("L3: detect_faces")
+# mediapipe face detector
+    import mediapipe as mp
+# load the image
+    image = mp.Image.create_from_file(str(image_path))
+# find faces
+    result = detector.detect(image)
+    boxes = []
+# one face at a time
+    for d in result.detections:
+        b = d.bounding_box
+# corner + width/height to two corners
+        x1, y1 = int(b.origin_x), int(b.origin_y)
+        boxes.append((x1, y1, x1 + int(b.width), y1 + int(b.height)))
+    return boxes
 
 
 def count_faces(detector, image_paths):
@@ -50,4 +71,5 @@ def count_faces(detector, image_paths):
     Built on `detect_faces`. Keys are filenames (not full paths), values are
     ints. This is the attendance counter in its smallest possible form.
     """
-    raise NotImplementedError("L3: count_faces")
+# filename to number of faces
+    return {Path(p).name: len(detect_faces(detector, p)) for p in image_paths}

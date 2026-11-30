@@ -27,7 +27,18 @@ def iou(box_a, box_b):
     intersection can come out negative, and a negative side length quietly
     produces an area.
     """
-    raise NotImplementedError("L2: iou")
+# corners of both boxes
+    ax1, ay1, ax2, ay2 = (float(v) for v in box_a)
+    bx1, by1, bx2, by2 = (float(v) for v in box_b)
+# overlap width and height, 0 if they don't touch
+    iw = max(0.0, min(ax2, bx2) - max(ax1, bx1))
+    ih = max(0.0, min(ay2, by2) - max(ay1, by1))
+# overlap area
+    inter = iw * ih
+# total area covered by both
+    union = (ax2 - ax1) * (ay2 - ay1) + (bx2 - bx1) * (by2 - by1) - inter
+# overlap / total
+    return float(inter / union) if union > 0 else 0.0
 
 
 def filter_detections(boxes, scores, labels, *, min_score, keep_labels=None):
@@ -42,7 +53,19 @@ def filter_detections(boxes, scores, labels, *, min_score, keep_labels=None):
 
     `keep_labels` of None means every label passes.
     """
-    raise NotImplementedError("L2: filter_detections")
+# make arrays
+    boxes = np.asarray(boxes, dtype=float).reshape(-1, 4)
+    scores = np.asarray(scores, dtype=float).reshape(-1)
+    labels = list(labels)
+# keep strong enough scores
+    keep = scores >= min_score
+# only keep the labels we want
+    if keep_labels is not None:
+        allowed = set(keep_labels)
+        keep &= np.array([lab in allowed for lab in labels], dtype=bool)
+# positions to keep, same order
+    idx = np.flatnonzero(keep)
+    return boxes[idx].reshape(-1, 4), scores[idx], [labels[i] for i in idx]
 
 
 def non_max_suppression(boxes, scores, iou_threshold=0.5):
@@ -56,4 +79,30 @@ def non_max_suppression(boxes, scores, iou_threshold=0.5):
     implementation of the same algorithm, so a five-deep loop nest will pass
     correctness and lose the ratio.
     """
-    raise NotImplementedError("BONUS: non_max_suppression")
+# make arrays
+    boxes = np.asarray(boxes, dtype=float).reshape(-1, 4)
+    scores = np.asarray(scores, dtype=float).reshape(-1)
+# nothing to do
+    if len(scores) == 0:
+        return np.zeros(0, dtype=np.int64)
+    x1, y1, x2, y2 = boxes[:, 0], boxes[:, 1], boxes[:, 2], boxes[:, 3]
+# area of every box
+    areas = (x2 - x1) * (y2 - y1)
+# best score first
+    order = np.argsort(-scores, kind="stable")
+    keep = []
+# take the best, drop ones that overlap it, repeat
+    while order.size:
+        i = order[0]
+        keep.append(i)
+        rest = order[1:]
+# overlap with the rest, all at once
+        iw = np.clip(np.minimum(x2[i], x2[rest]) - np.maximum(x1[i], x1[rest]), 0, None)
+        ih = np.clip(np.minimum(y2[i], y2[rest]) - np.maximum(y1[i], y1[rest]), 0, None)
+# overlap area
+        inter = iw * ih
+        union = areas[i] + areas[rest] - inter
+        overlap = np.divide(inter, union, out=np.zeros_like(inter), where=union > 0)
+# keep only boxes that don't overlap too much
+        order = rest[overlap <= iou_threshold]
+    return np.array(keep, dtype=np.int64)
